@@ -1,0 +1,52 @@
+# Nguyên lý đề án 19 — Sàng lọc Parkinson bằng giọng nói
+
+## Pipeline
+
+```
+INMP441 / mic → 16 kHz mono
+  → Praat MDVP (jitter, shimmer, HNR/NHR) + pitch_range (Fhi − Flo)
+  → CORAL transfer VN → không gian UCI (không căn pitch_range)
+  → SymptomWeights (VHI, BV Lão khoa TW, 2022)
+  → Logistic Regression (deploy)
+  → Kết quả sàng lọc (không chẩn đoán)
+```
+
+MFCC vẫn được trích để hiển thị; **không** nằm trong vector classifier.
+
+## Dữ liệu train
+
+| Nguồn | Vai trò |
+|-------|---------|
+| Little et al. 2009 — UCI `parkinsons.data` | Miền Anh, nhãn PD/Control |
+| Sakar et al. 2013 — nguyên âm a/o/u | Bổ sung subject, jitter/shimmer (% → tỉ lệ) |
+| `data/raw/speech/*.wav` | Calibration CORAL (không cần nhãn PD) |
+| Tsanas telemonitoring 2012 | Có file, **không** train nhị phân (toàn PD) |
+
+## Trọng số triệu chứng (VHI 2022)
+
+Nguyễn Thiện Nhân và cs., *Tạp chí Sinh lý học Việt Nam* 26(2), 2022 — 55 BN Parkinson tại BV Lão khoa Trung ương:
+
+| Triệu chứng | Tỉ lệ | Ánh xạ đặc trưng |
+|-------------|-------|------------------|
+| Giảm độ to | 88% | shimmer (UCI không có RMS trung bình) |
+| Giọng đều đều | 80% | `pitch_range` |
+| Hụt hơi | 76% | HNR / NHR |
+| Giọng run | 34% | jitter |
+| Giảm tốc độ nói | 64% | **không đo** trên `/a/` kéo dài |
+
+## Model
+
+- So sánh: Logistic Regression, SVM-RBF, Random Forest, Gradient Boosting (GridSearch + nested CV theo subject).
+- **Ngưỡng SVM**: hiệu chỉnh Youden trên oof nested-CV với specificity ≥ 0.2; ghi `Decision_Threshold` trong comparison CSV.
+- **Deploy**: SVM nếu sau hiệu chỉnh specificity ≥ 0.2; ngược lại lấy model nested-CV AUC cao nhất (thường LR).
+
+## Demo phần cứng
+
+1. **Chính — thin-client**: `raspi_client.py` hoặc `/raspi` → Flask `/api/parkinson/predict` (fallback `/screen`).
+2. **Phụ — offline edge**: copy `parkinson_classifier.joblib` + `parkinson_transfer.joblib` lên Pi, chạy `raspberry_pi/parkinson_inference.py`.
+
+## Giới hạn
+
+- Không có audio Parkinson tiếng Việt có nhãn công khai.
+- CORAL giảm lệch miền, không thay dữ liệu lâm sàng VN.
+- Chỉ nguyên âm kéo dài; không thay khám thần kinh.
