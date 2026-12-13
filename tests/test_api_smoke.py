@@ -31,6 +31,8 @@ def test_health_has_glucose_and_limits(client):
     data = r.get_json()
     assert data["ok"] is True
     assert "glucose_model_ready" in data
+    assert "emotion_hf_available" in data
+    assert data.get("principle") == 19
     assert data["allow_train"] is False
     assert data["max_upload_mb"] >= 1
 

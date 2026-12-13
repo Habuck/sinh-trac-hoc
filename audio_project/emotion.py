@@ -259,10 +259,14 @@ def predict_emotion_from_array(y: np.ndarray, sr: int = SR) -> Dict:
             "confidence": top["score"],
             "all_scores": scores,
             "device":     str(device),
+            "backend":   "wav2vec2",
         }
     except Exception as e:
         logging.warning("Wav2Vec2 unavailable (%s), using DTW fallback.", e)
-        return _classify_by_dtw(y, sr)
+        out = _classify_by_dtw(y, sr)
+        out["backend"] = "dtw_fallback"
+        out["hf_error"] = str(e)[:200]
+        return out
 
 
 def predict_emotion_from_file(audio_path: Path) -> Dict:

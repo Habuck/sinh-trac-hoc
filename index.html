@@ -710,7 +710,7 @@ canvas{width:100%;display:block;border-radius:var(--rs)}
           <div class="pk-orb">🧠</div>
           <div class="pk-hero-text">
             <h3>Nhận diện giọng nói — Sàng lọc Parkinson</h3>
-            <p>Praat MDVP (jitter · shimmer · HNR) + pitch_range → CORAL VN→EN → trọng số VHI 2022 → Logistic Regression (SVM/RF/GB chỉ so sánh lúc train)<br>Demo: <strong style="color:var(--cyan)">INMP441 + Raspberry Pi</strong> thin-client → Flask · MFCC chỉ xem trên panel</p>
+            <p>Praat MDVP (jitter · shimmer · HNR) + pitch_range → CORAL VN→EN → trọng số VHI 2022 → SVM (Youden thr) · LR/RF/GB so sánh lúc train<br>Demo: <strong style="color:var(--cyan)">INMP441 + Raspberry Pi</strong> thin-client → Flask · MFCC chỉ xem trên panel</p>
             <div class="pk-model-badge" id="pkModelBadge">⚪ Chưa train ML model</div>
           </div>
         </div>
@@ -780,7 +780,7 @@ canvas{width:100%;display:block;border-radius:var(--rs)}
           <div class="pk-train-info">
             <strong style="color:var(--txt)">🤖 Train ML Model — UCI Parkinson's Dataset</strong><br>
             So sánh LR · SVM · RF · GB (chia theo bệnh nhân). Hiệu chỉnh ngưỡng SVM (Youden); deploy SVM nếu spe≥0.2, không thì model AUC cao nhất + CORAL + VHI
-            <div class="pk-train-status" id="pkTrainStatus">Chưa train — cần data/parkinsons.data (+ Sakar nếu có)</div>
+            <div class="pk-train-status" id="pkTrainStatus">Model sẵn trong models/ · Train API cần ALLOW_TRAIN=1 trên server</div>
           </div>
           <button class="btn-secondary" onclick="trainPk()" id="btnPkTrain" style="flex-shrink:0;white-space:nowrap">🚀 Train</button>
         </div>
@@ -1154,12 +1154,13 @@ function startAiEmotion(){
         try{
           const r=await(await fetch('/api/emotion/predict',{method:'POST',body:fd})).json();
           if(!r.ok)return;
-          $('aiEmotionLabel').textContent=AI_EMO_MAP[r.emotion]||r.emotion_vi;
+          const be=r.backend==='dtw_fallback'?' · DTW offline':' · HF';
+          $('aiEmotionLabel').textContent=(AI_EMO_MAP[r.emotion]||r.emotion_vi)+be;
           $('aiEmotionConf').textContent=Math.round(r.confidence*100)+'%';
-          const sc=r.all_scores.map(s=>s.label_vi+' '+Math.round(s.score*100)+'%').join(' · ');
-          $('aiEmotionScores').textContent=sc;
+          const sc=(r.all_scores||[]).map(s=>s.label_vi+' '+Math.round(s.score*100)+'%').join(' · ');
+          $('aiEmotionScores').textContent=sc||(r.backend==='dtw_fallback'?'Fallback DTW (không cần HuggingFace)':'');
           capNhatCamXuc(r.emotion==='angry'?'angry':r.emotion==='happy'?'happy':r.emotion==='sad'?'sad':'neutral');
-          ghiLog('🧠','AI cảm xúc: '+r.emotion_vi+' ('+Math.round(r.confidence*100)+'%)','');
+          ghiLog('🧠','AI cảm xúc: '+r.emotion_vi+' ('+Math.round(r.confidence*100)+'%'+be+')','');
         }catch(e){
           $('aiEmotionLabel').textContent='Offline / lỗi HF';
           $('aiEmotionScores').textContent='Dùng heuristic mic (không cần model)';
@@ -1567,7 +1568,8 @@ async function analyzePk(){
     $('pkWarnings').innerHTML=warns.map(w=>`<li class="sev-trung">${w}</li>`).join('');
     $('pkWarnings').style.display=warns.length?'block':'none';
     const mm=r.model_metrics;
-    $('pkModelMetrics').textContent=mm&&mm.roc_auc!=null?` | Nested-CV: AUC ${mm.roc_auc.toFixed(3)} · Sen ${pct(mm.sensitivity)} · Spe ${pct(mm.specificity)}`:'';
+    const thr=r.decision_threshold!=null?` · thr ${Number(r.decision_threshold).toFixed(3)}`:'';
+    $('pkModelMetrics').textContent=mm&&mm.roc_auc!=null?` | Nested-CV: AUC ${mm.roc_auc.toFixed(3)} · Sen ${pct(mm.sensitivity)} · Spe ${pct(mm.specificity)}${thr}`:thr;
     $('pkResult').classList.add('show');
     drawPkResultWave(file);
     $('pkAnalyzeStatus').textContent='✅ Hoàn tất!';
@@ -1618,7 +1620,7 @@ async function trainPk(){
   $('pkTrainStatus').textContent='⏳ Đang train LR · SVM · RF · GradientBoosting với GridSearchCV theo bệnh nhân... (30-90 giây)';
   try{
     const r=await(await fetch('/api/parkinson/train',{method:'POST'})).json();
-    if(!r.ok)throw new Error(r.error);
+    if(!r.ok)throw new Error(r.error||'Train thất bại (cần ALLOW_TRAIN=1 trên server)');
     pkShowModelInfo({model:r.model,metrics:r,split:{test_subjects:r.test_subjects,test_size:r.test_size}});
     ghiLog('🤖','Parkinson train xong: '+r.model+' CV-AUC='+r.cv_roc_auc+' test AUC='+r.roc_auc,'xanh');
   }catch(e){

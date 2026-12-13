@@ -119,6 +119,12 @@ def index():
 @app.route("/api/health")
 def health():
     from audio_project.cough import COUGH_MODEL_PATH
+    emotion_hf = False
+    try:
+        import transformers  # noqa: F401
+        emotion_hf = True
+    except Exception:
+        pass
     return jsonify({
         "ok": True,
         "model_ready": _safe_load(load_model) is not None,
@@ -126,10 +132,12 @@ def health():
         "cough_model_ready": COUGH_MODEL_PATH.exists(),
         "parkinson_model_ready": parkinson_model_trained(),
         "glucose_model_ready": GLUCOSE_MODEL_PATH.exists(),
+        "emotion_hf_available": emotion_hf,
         "speaker_verify_ready": True,
         "speakers_enrolled": len(sv_list_speakers()),
         "allow_train": ALLOW_TRAIN,
         "max_upload_mb": MAX_UPLOAD_MB,
+        "principle": 19,
     })
 
 
