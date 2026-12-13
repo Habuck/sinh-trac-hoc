@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Raspberry Pi Parkinson Simulator — INMP441 + RPi4</title>
-<meta name="description" content="Mô phỏng hệ thống sàng lọc Parkinson sử dụng Microphone INMP441 và Raspberry Pi 3">
+<title>Raspberry Pi Parkinson Simulator — INMP441 + RPi3</title>
+<meta name="description" content="Mô phỏng hệ thống sàng lọc Parkinson sử dụng Microphone INMP441 và Raspberry Pi 3 (thin-client → Flask)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* ══════════════════════════════════════════════════════════════
    ROOT & RESET
@@ -21,7 +21,7 @@
   --purple:#8b5cf6;
   --radius:12px;--radius-sm:8px;
   --shadow:0 4px 24px rgba(0,0,0,.4);
-  --font:'Inter',system-ui,sans-serif;
+  --font:'IBM Plex Sans',system-ui,sans-serif;
   --mono:'JetBrains Mono','Fira Code',monospace;
 }
 html{font-size:14px}
@@ -657,7 +657,12 @@ function setStatus(id, state) {
 async function checkServer() {
   try {
     const r = await fetch(API_BASE + '/api/health', { signal: AbortSignal.timeout(3000) });
-    if (r.ok) { setStatus('statusServer', 'on'); return true; }
+    if (r.ok) {
+      const d = await r.json();
+      setStatus('statusServer', 'on');
+      if (d.parkinson_model_ready === false) tLog('[NET]  Flask up nhưng Parkinson model chưa sẵn', 't-amber');
+      return true;
+    }
   } catch {}
   setStatus('statusServer', 'off');
   return false;
