@@ -116,10 +116,12 @@ def index():
     return send_from_directory(BASE_DIR, "index.html")
 
 
-@app.route("/raspi")
-@app.route("/raspi_simulator.html")
-def raspi_simulator():
+def _serve_raspi_simulator():
     return send_from_directory(BASE_DIR, "raspi_simulator.html")
+
+
+app.add_url_rule("/raspi", endpoint="raspi_sim", view_func=_serve_raspi_simulator)
+app.add_url_rule("/raspi_simulator.html", endpoint="raspi_sim_html", view_func=_serve_raspi_simulator)
 
 
 @app.route("/api/health")
@@ -440,6 +442,21 @@ def parkinson_model_info():
         return jsonify({"ok": False, "error": "Parkinson model is not trained yet."}), 404
     try:
         return jsonify({"ok": True, **parkinson_model_info_data()})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/parkinson/transfer-info")
+def parkinson_transfer_info():
+    """CORAL transfer kit status (VN→EN) — không cần load SVM."""
+    from audio_project.parkinson import _TRANSFER_PATH
+    path = _TRANSFER_PATH
+    if not path.exists():
+        return jsonify({"ok": False, "error": "Chưa có transfer kit. Train Parkinson trước."}), 404
+    try:
+        kit = joblib.load(path)
+        info = kit.info() if hasattr(kit, "info") else {"path": path.name}
+        return jsonify({"ok": True, "path": path.name, **json_safe(info)})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 

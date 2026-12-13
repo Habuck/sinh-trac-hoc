@@ -66,6 +66,22 @@ def test_parkinson_model_info_ok(client):
         assert "model" in data or "model_name" in data or "metrics" in data
 
 
+def test_parkinson_transfer_info(client):
+    c, _ = client
+    r = c.get("/api/parkinson/transfer-info")
+    assert r.status_code in (200, 404)
+    if r.status_code == 200:
+        data = r.get_json()
+        assert data["ok"] is True
+
+
+def test_raspi_simulator_route(client):
+    c, _ = client
+    r = c.get("/raspi")
+    assert r.status_code == 200
+    assert b"Parkinson" in r.data or b"INMP441" in r.data
+
+
 def test_glucose_health(client):
     c, _ = client
     r = c.get("/api/glucose/health")
