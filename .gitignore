@@ -12,3 +12,7 @@ data/Claude Setup.exe
 data/papers/7zip/
 data/papers/*.exe
 .agent-tools/
+# FLEURS calibration (tải bằng scripts/download_vn_datasets.py)
+data/raw/speech/hf_fleurs/_cache/
+data/raw/speech/hf_fleurs/*.wav
+*.tar.gz

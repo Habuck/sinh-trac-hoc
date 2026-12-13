@@ -202,6 +202,12 @@ $env:MAX_UPLOAD_MB="25"; python web_app.py
 
 Pronunciation dùng gói demo `data/pronunciation_demo/` (3 câu wav+txt). Glucose alarm UI: `#glucose` → `/api/glucose/predict`.
 
+Tải FLEURS VN (CORAL EN→VN) rồi train Parkinson:
+```bash
+python scripts/download_vn_datasets.py
+python -c "from audio_project.parkinson import train_parkinson_model; train_parkinson_model()"
+```
+
 ### 3. Huấn luyện model Parkinson
 ```bash
 python -c "from audio_project.parkinson import train_parkinson_model; train_parkinson_model()"

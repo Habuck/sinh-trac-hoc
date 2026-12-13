@@ -5,7 +5,8 @@
 ```
 INMP441 / mic → 16 kHz mono
   → Praat MDVP (jitter, shimmer, HNR/NHR) + pitch_range (Fhi − Flo)
-  → CORAL transfer VN → không gian UCI (không căn pitch_range)
+  → CORAL EN→VN (kéo UCI/EN về phân bố FLEURS VN; pitch_range không căn)
+  → Train classifier trên miền Việt → infer giọng VN trực tiếp
   → SymptomWeights (VHI, BV Lão khoa TW, 2022)
   → SVM (deploy, ngưỡng Youden) / fallback LR nếu Spe thấp
   → Kết quả sàng lọc (không chẩn đoán)

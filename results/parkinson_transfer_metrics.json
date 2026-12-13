@@ -1,8 +1,9 @@
 {
   "method": "CORAL",
+  "direction": "en_to_vn",
   "fitted_target": true,
   "n_source": 315,
-  "n_target": 46,
+  "n_target": 80,
   "n_features": 14,
   "feature_names": [
     "MDVP:Jitter(%)",
@@ -23,9 +24,13 @@
   "skip_columns": [
     "pitch_range"
   ],
+  "use_log_scale": true,
   "alignment_metrics": {
-    "mean_distance_before": 10.231781,
+    "mean_distance_before": 10.193546,
+    "mean_distance_after_en_to_vn": 0.0,
+    "mean_distance_after_vn_to_en": 0.0,
     "mean_distance_after": 0.0,
-    "reduction_ratio": 0.0
+    "reduction_ratio": 0.0,
+    "n_log_scaled": 12
   }
 }

@@ -5,7 +5,7 @@ Parkinson's Disease Voice Screening — Đồ án 2.1 / Nguyên lý 19
 Pipeline:
     INMP441 / audio → preprocess 16 kHz
       → Praat MDVP (jitter, shimmer, HNR/NHR) + pitch_range (Fhi−Flo)
-      → CORAL transfer VN→EN (pitch_range không căn)
+      → CORAL transfer EN→VN (pitch_range không căn; train trên miền Việt)
       → SymptomWeights theo VHI (Nguyễn Thiện Nhân và cs, 2022)
       → Classifier triển khai: Logistic Regression (SVM/RF/GB vẫn so sánh lúc train)
       → Sàng lọc hỗ trợ — không phải chẩn đoán
@@ -585,28 +585,41 @@ def group_train_test_split(X: pd.DataFrame, y: pd.Series, groups: pd.Series,
     return train_idx, test_idx
 
 
+def _vn_speech_dirs() -> list:
+    return [
+        _SPEECH_DIR / "hf_fleurs",
+        _DATA_DIR / "pronunciation_demo",
+        _SPEECH_DIR,
+        RAW_PARKINSON_DIR,
+    ]
+
+
 def _fit_transfer_kit(X_source: pd.DataFrame, verbose: bool = True) -> FeatureTransferKit:
-    """Fit CORAL: nguồn = UCI/EN; đích = wav giọng Việt. pitch_range không bị căn."""
+    """Fit CORAL EN→VN: nguồn UCI/EN, đích FLEURS/speech VN. pitch_range không căn."""
     import json as _json
 
-    kit = FeatureTransferKit(skip_columns=TRANSFER_SKIP).fit_source(
+    kit = FeatureTransferKit(skip_columns=TRANSFER_SKIP, use_log_scale=True).fit_source(
         X_source, feature_names=list(X_source.columns)
     )
     vn = collect_vietnamese_feature_rows(
-        speech_dirs=[_SPEECH_DIR, RAW_PARKINSON_DIR],
+        speech_dirs=_vn_speech_dirs(),
         extract_fn=extract_features_from_file,
         audio_to_uci=_AUDIO_TO_UCI,
         feature_names=list(X_source.columns),
-        max_files=48,
+        max_files=80,
+        min_voiced_ratio=0.2,
     )
     if vn is not None:
         kit.fit_target(vn)
         if verbose:
             m = kit.alignment_metrics
-            print(f"🔁 Transfer kit CORAL: source={kit.n_source} (EN) → target={kit.n_target} (VN) "
-                  f"| mean_dist {m.get('mean_distance_before')} → {m.get('mean_distance_after')}")
+            print(
+                f"🔁 CORAL EN→VN: source={kit.n_source} EN → target={kit.n_target} VN "
+                f"| mean_dist {m.get('mean_distance_before')} → {m.get('mean_distance_after')} "
+                f"(log_scaled={m.get('n_log_scaled')})"
+            )
     elif verbose:
-        print("🔁 Transfer kit: chỉ có miền EN (chưa có wav VN để calibration — identity lúc predict)")
+        print("🔁 Transfer kit: chỉ có miền EN (chưa đủ wav VN — identity)")
     joblib.dump(kit, _TRANSFER_PATH)
     _RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     _TRANSFER_METRICS_PATH.write_text(
@@ -640,12 +653,12 @@ def _calibrate_threshold(y_true, y_proba, min_specificity: float = 0.2) -> Tuple
 
 def train_parkinson_model(verbose: bool = True, deploy_model: str = "SVM") -> TrainResult:
     """
-    Huấn luyện LR / SVM / RF / GB; triển khai LR nếu SVM specificity thấp.
+    Huấn luyện LR / SVM / RF / GB; triển khai SVM nếu specificity đủ.
 
     1. Little 2009 (+ Sakar nguyên âm) theo subject.
-    2. GridSearch + nested CV; hiệu chỉnh ngưỡng SVM (Youden, spe≥0.2).
-    3. CORAL VN→EN + SymptomWeights VHI.
-    4. Lưu bundle + transfer metrics.
+    2. CORAL EN→VN (FLEURS/speech) rồi train trên miền Việt.
+    3. GridSearch + nested CV; hiệu chỉnh ngưỡng SVM (Youden, spe≥0.2).
+    4. SymptomWeights VHI; lưu bundle + transfer metrics.
     """
     from sklearn.impute import SimpleImputer
     from sklearn.model_selection import GridSearchCV
@@ -680,6 +693,15 @@ def train_parkinson_model(verbose: bool = True, deploy_model: str = "SVM") -> Tr
     X = X.reset_index(drop=True); y = y.reset_index(drop=True); groups = groups.reset_index(drop=True)
     if {"MDVP:Fhi(Hz)", "MDVP:Flo(Hz)"} <= set(X.columns):
         X = _report_feature_frame(X)
+
+    # CORAL: kéo đặc trưng EN về phân bố VN trước khi học classifier
+    transfer = _fit_transfer_kit(X, verbose=verbose)
+    transfer_direction = "none"
+    if getattr(transfer, "fitted_target", False):
+        X = transfer.transform_source_to_target_df(X)
+        transfer_direction = "en_to_vn"
+        if verbose:
+            print("🔁 Train trên đặc trưng EN đã map → miền VN (CORAL)")
 
     train_idx, test_idx = group_train_test_split(X, y, groups)
     X_train, X_test = X.iloc[train_idx], X.iloc[test_idx]
@@ -774,8 +796,6 @@ def train_parkinson_model(verbose: bool = True, deploy_model: str = "SVM") -> Tr
                   f"{by_name[deploy_model]['nested_cv']['specificity']:.3f} — "
                   f"deploy {best_result['model']} thay thế")
 
-    transfer = _fit_transfer_kit(X, verbose=verbose)
-
     comp_rows = [{
         "Model"      : m["model"],
         "Accuracy"   : round(m["accuracy"],    4),
@@ -824,6 +844,7 @@ def train_parkinson_model(verbose: bool = True, deploy_model: str = "SVM") -> Tr
         "split"        : split_info,
         "transfer"     : transfer,
         "transfer_info": transfer.info(),
+        "transfer_direction": transfer_direction,
         "principle"    : 19,
         "decision_threshold": decision_threshold,
         "clinical_profile": CLINICAL_PROFILE,
@@ -889,6 +910,7 @@ def get_model_info() -> Dict:
         "transfer": json_safe(b.get("transfer_info") or (
             b["transfer"].info() if b.get("transfer") is not None else None
         )),
+        "transfer_direction": b.get("transfer_direction", "en_to_vn"),
         "principle": b.get("principle", 19),
         "decision_threshold": b.get("decision_threshold", 0.5),
         "clinical_profile": b.get("clinical_profile", CLINICAL_PROFILE),
@@ -989,18 +1011,21 @@ def predict_parkinson(
 
     transfer = bundle.get("transfer")
     transfer_applied = False
+    direction = bundle.get("transfer_direction") or getattr(transfer, "direction", None)
     if transfer is None and _TRANSFER_PATH.exists():
         try:
             transfer = joblib.load(_TRANSFER_PATH)
+            direction = direction or getattr(transfer, "direction", None)
         except Exception:
             transfer = None
-    if (
-        use_transfer
-        and transfer is not None
-        and getattr(transfer, "fitted_target", False)
-    ):
-        X_input = transfer.transform_df(X_input)
-        transfer_applied = True
+    # en_to_vn: model đã học trên miền VN → input VN raw.
+    # vn_to_en / legacy: map VN→EN lúc suy luận (ablation checkbox).
+    if use_transfer and transfer is not None and getattr(transfer, "fitted_target", False):
+        if direction == "en_to_vn":
+            transfer_applied = True  # domain matched at train
+        else:
+            X_input = transfer.transform_df(X_input)
+            transfer_applied = True
 
     proba = float(pipeline.predict_proba(X_input)[0][1])
     label = "Parkinson" if proba >= thr else "Control"
@@ -1015,6 +1040,7 @@ def predict_parkinson(
         "audio_info"      : _audio_info(audio_path, audio_feats),
         "warnings"        : _quality_warnings(audio_feats),
         "transfer_applied": transfer_applied,
+        "transfer_direction": direction or "none",
         "use_transfer"    : use_transfer,
         "transfer"        : json_safe(transfer.info() if transfer is not None else None),
         "clinical_profile": bundle.get("clinical_profile", CLINICAL_PROFILE),

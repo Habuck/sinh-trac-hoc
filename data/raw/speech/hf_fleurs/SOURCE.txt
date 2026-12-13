@@ -1,1 +1,2 @@
-google/fleurs vi_vn audio/dev.tar.gz first 40 wavs, CC-BY-4.0
+google/fleurs vi_vn audio/{dev,train}.tar.gz subset, CC-BY-4.0
+extracted=140 wavs for CORAL EN→VN calibration
