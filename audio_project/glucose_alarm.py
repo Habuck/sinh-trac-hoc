@@ -16,10 +16,21 @@ import numpy as np
 _BASE = Path(__file__).resolve().parent.parent
 GLUCOSE_MODELS_DIR = _BASE / "models"
 
-# Tên model mặc định (file .pth đầu tiên tìm thấy có chứa "glucose")
-_DEFAULT_MODEL_NAME = "glucose_alarm_cnn_w1.5s_20260316_125405"
-GLUCOSE_MODEL_PATH = GLUCOSE_MODELS_DIR / f"{_DEFAULT_MODEL_NAME}.pth"
-GLUCOSE_METADATA_PATH = GLUCOSE_MODELS_DIR / f"{_DEFAULT_MODEL_NAME}_metadata.json"
+def _resolve_glucose_paths():
+    """Ưu tiên tên cố định; fallback glucose*.pth mới nhất trong models/."""
+    preferred = "glucose_alarm_cnn_w1.5s_20260316_125405"
+    pth = GLUCOSE_MODELS_DIR / f"{preferred}.pth"
+    meta = GLUCOSE_MODELS_DIR / f"{preferred}_metadata.json"
+    if pth.exists():
+        return pth, meta
+    found = sorted(GLUCOSE_MODELS_DIR.glob("glucose*.pth"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if found:
+        p = found[0]
+        return p, p.with_name(p.stem + "_metadata.json")
+    return pth, meta
+
+
+GLUCOSE_MODEL_PATH, GLUCOSE_METADATA_PATH = _resolve_glucose_paths()
 
 # ── Audio / Model Parameters (default, có thể ghi đè từ metadata) ─────────────
 SAMPLE_RATE = 16000

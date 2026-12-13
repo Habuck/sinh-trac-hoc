@@ -73,6 +73,10 @@ def test_glucose_health(client):
     data = r.get_json()
     assert data["ok"] is True
     assert "model_ready" in data
+    # Repo ships a CNN .pth — expect ready unless file removed.
+    from audio_project.glucose_alarm import GLUCOSE_MODEL_PATH
+    if GLUCOSE_MODEL_PATH.exists():
+        assert data["model_ready"] is True
 
 
 def test_upload_over_limit_returns_413(client):
