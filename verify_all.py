@@ -68,9 +68,28 @@ try:
     assert '/api/parkinson/train' in html
     assert 'Medical Disclaimer' in html
     assert 'parkinson' in html.lower()
-    print('Phase 8 (Frontend): OK - section + JS + Disclaimer present')
+    assert 'id="glucose"' in html
+    assert '/api/glucose/predict' in html
+    assert 'pronunciation_demo' in open('audio_project/pronunciation.py', encoding='utf-8').read()
+    print('Phase 8 (Frontend): OK - Parkinson + Glucose + Disclaimer')
 except Exception as e:
     print(f'Phase 8 FAILED: {e}')
+
+# Pronunciation demo pack
+try:
+    from audio_project.pronunciation import list_sentences
+    sents = list_sentences(limit=10)
+    assert len(sents) >= 1, 'pronunciation_demo trống'
+    print(f'Pronunciation demo: OK - {len(sents)} sentences')
+except Exception as e:
+    print(f'Pronunciation demo FAILED: {e}')
+
+# Glucose model
+try:
+    from audio_project.glucose_alarm import GLUCOSE_MODEL_PATH
+    print(f'Glucose CNN: {"OK" if GLUCOSE_MODEL_PATH.exists() else "MISSING"} - {GLUCOSE_MODEL_PATH.name}')
+except Exception as e:
+    print(f'Glucose check FAILED: {e}')
 
 # Phase 9: Testing
 try:

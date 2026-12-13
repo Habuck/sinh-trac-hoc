@@ -186,14 +186,17 @@ pip install -r requirements.txt
 ### 2. Khởi chạy ứng dụng Web
 ```bash
 python web_app.py
+# Windows nhanh:
+.\start.ps1
+.\start.ps1 -AllowTrain
 ```
 Truy cập giao diện tại: `http://localhost:5000`
 
-Mặc định **train API tắt** (an toàn demo). Bật khi cần:
+Mặc định **train API tắt** + **không auto-train** lúc boot (an toàn demo). Bật khi cần:
 ```bash
 # Windows PowerShell
 $env:ALLOW_TRAIN="1"; python web_app.py
-# Giới hạn upload (MB), mặc định 25
+$env:AUTO_TRAIN="1"; python web_app.py   # train gender/cough/audio nếu thiếu model
 $env:MAX_UPLOAD_MB="25"; python web_app.py
 ```
 

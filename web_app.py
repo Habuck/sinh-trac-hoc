@@ -116,6 +116,12 @@ def index():
     return send_from_directory(BASE_DIR, "index.html")
 
 
+@app.route("/raspi")
+@app.route("/raspi_simulator.html")
+def raspi_simulator():
+    return send_from_directory(BASE_DIR, "raspi_simulator.html")
+
+
 @app.route("/api/health")
 def health():
     from audio_project.cough import COUGH_MODEL_PATH
@@ -633,7 +639,11 @@ def speaker_delete():
 
 
 def _auto_train():
-    """Train missing models on startup."""
+    """Train missing models on startup — only when AUTO_TRAIN=1 (or ALLOW_TRAIN)."""
+    auto = os.environ.get("AUTO_TRAIN", "").strip().lower() in {"1", "true", "yes", "on"}
+    if not (auto or ALLOW_TRAIN):
+        logging.info("Skip auto-train (set AUTO_TRAIN=1 to enable when models missing).")
+        return
     ac = MODELS_DIR / "audio_classifier.joblib"
     gc = MODELS_DIR / "gender_classifier.joblib"
     cc = MODELS_DIR / "cough_classifier.joblib"
@@ -662,4 +672,6 @@ def _auto_train():
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     _auto_train()
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "5000"))
+    app.run(host=host, port=port, debug=os.environ.get("FLASK_DEBUG", "1") != "0")
