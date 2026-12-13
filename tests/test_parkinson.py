@@ -240,6 +240,17 @@ def test_model_info_endpoint(client):
 
 # ── Raspberry Pi ─────────────────────────────────────────────────────────────
 
+def test_pi3_hardware_info_on_pc():
+    from raspberry_pi.hw import board_family, hardware_info, recommend_mode
+
+    info = hardware_info()
+    assert info["family"] == "pc"
+    assert recommend_mode("pi3") == "thin-client"
+    assert board_family("Raspberry Pi 3 Model B Plus Rev 1.3") == "pi3"
+    assert info["pins"]["SCK_BCLK"] == 18
+    assert "dtparam=i2s=on" in info["i2s"]["snippet"]
+
+
 def test_raspi_extracts_multipart_upload(vowel_wav):
     sys.path.insert(0, str(ROOT / "raspberry_pi"))
     import parkinson_inference as pi

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Raspberry Pi Parkinson Simulator — INMP441 + RPi4</title>
-<meta name="description" content="Mô phỏng hệ thống sàng lọc Parkinson sử dụng Microphone INMP441 và Raspberry Pi 4">
+<meta name="description" content="Mô phỏng hệ thống sàng lọc Parkinson sử dụng Microphone INMP441 và Raspberry Pi 3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -109,7 +109,7 @@ body::before{
   box-shadow:0 4px 20px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.1);
 }
 .pi-board::before{
-  content:'Raspberry Pi 4';position:absolute;top:8px;left:12px;
+  content:'Raspberry Pi 3';position:absolute;top:8px;left:12px;
   font-family:var(--mono);font-size:.65rem;color:rgba(255,255,255,.7);
   font-weight:700;letter-spacing:.05em;
 }
@@ -425,13 +425,13 @@ body::before{
       <div class="topbar-logo">P</div>
       <div>
         <div class="topbar-title">Parkinson Voice Screener</div>
-        <div class="topbar-subtitle">Raspberry Pi 4 + INMP441 Simulator</div>
+        <div class="topbar-subtitle">Raspberry Pi 3 + INMP441 Simulator</div>
       </div>
     </div>
     <div class="topbar-right">
       <div class="status-badge">
         <span class="status-dot" id="statusPi"></span>
-        <span>RPi4</span>
+        <span>RPi3</span>
       </div>
       <div class="status-badge">
         <span class="status-dot" id="statusMic"></span>
@@ -628,14 +628,15 @@ function tLog(text, cls = 't-white') {
 
 async function bootSequence() {
   const msgs = [
-    ['[BOOT] Raspberry Pi 4 Model B — 4GB RAM', 't-green'],
-    ['[BOOT] Linux raspberrypi 6.1.21-v8+ #1642 aarch64', 't-dim'],
+    ['[BOOT] Raspberry Pi 3 Model B+ — 1GB RAM', 't-green'],
+    ['[BOOT] Linux raspberrypi 6.1.21-v7+ #1642 armv7l', 't-dim'],
     ['[I2S]  Loading snd-bcm2835 driver...', 't-cyan'],
     ['[I2S]  INMP441 detected on GPIO 18/19/20', 't-cyan'],
     ['[I2S]  Sample rate: 16000 Hz, Bit depth: 24-bit', 't-cyan'],
     ['[MIC]  INMP441 MEMS microphone — SNR 65 dBA', 't-green'],
+    ['[MODE] Thin-client (Pi 3) → Flask PC :5000', 't-amber'],
     ['[NET]  Connected to Flask server: 127.0.0.1:5000', 't-green'],
-    ['[SYS]  Parkinson Voice Screener v2.0 — Ready', 't-green'],
+    ['[SYS]  Parkinson Voice Screener v2.1 — Ready', 't-green'],
     ['', ''],
     ['  Hệ thống sẵn sàng. Thu âm hoặc tải file để sàng lọc.', 't-amber'],
   ];

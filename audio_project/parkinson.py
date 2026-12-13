@@ -14,7 +14,7 @@ Pipeline:
 
 Dataset: Little 2009 (UCI) + nguyên âm Sakar 2013; speech VN calibrates transfer.
 Chống leakage: StratifiedGroupKFold theo subject.
-Phần cứng: Raspberry Pi 4 + INMP441 (I2S). Demo chính: thin-client → Flask.
+Phần cứng: Raspberry Pi 3 (+ Pi 4) + INMP441 (I2S). Demo chính: thin-client → Flask.
 """
 
 from __future__ import annotations
@@ -809,6 +809,11 @@ def train_parkinson_model(verbose: bool = True, deploy_model: str = "SVM") -> Tr
         "test_subjects": int(groups.iloc[test_idx].nunique()),
         "strategy": "StratifiedGroupKFold (subject-wise)",
     }
+    try:
+        import sklearn as _sk
+        _sklearn_ver = _sk.__version__
+    except Exception:
+        _sklearn_ver = None
     bundle = {
         "pipeline"     : best_pipeline,
         "model_name"   : best_result["model"],
@@ -823,6 +828,7 @@ def train_parkinson_model(verbose: bool = True, deploy_model: str = "SVM") -> Tr
         "decision_threshold": decision_threshold,
         "clinical_profile": CLINICAL_PROFILE,
         "svm_threshold_calibration": svm_calib,
+        "sklearn_version": _sklearn_ver,
     }
     joblib.dump(bundle, PARKINSON_MODEL_PATH)
     if verbose:
@@ -887,6 +893,7 @@ def get_model_info() -> Dict:
         "decision_threshold": b.get("decision_threshold", 0.5),
         "clinical_profile": b.get("clinical_profile", CLINICAL_PROFILE),
         "svm_threshold_calibration": json_safe(b.get("svm_threshold_calibration")),
+        "sklearn_version": b.get("sklearn_version"),
     }
 
 

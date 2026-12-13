@@ -7,7 +7,7 @@ INMP441 / mic → 16 kHz mono
   → Praat MDVP (jitter, shimmer, HNR/NHR) + pitch_range (Fhi − Flo)
   → CORAL transfer VN → không gian UCI (không căn pitch_range)
   → SymptomWeights (VHI, BV Lão khoa TW, 2022)
-  → Logistic Regression (deploy)
+  → SVM (deploy, ngưỡng Youden) / fallback LR nếu Spe thấp
   → Kết quả sàng lọc (không chẩn đoán)
 ```
 
@@ -40,10 +40,12 @@ Nguyễn Thiện Nhân và cs., *Tạp chí Sinh lý học Việt Nam* 26(2), 20
 - **Ngưỡng SVM**: hiệu chỉnh Youden trên oof nested-CV với specificity ≥ 0.2; ghi `Decision_Threshold` trong comparison CSV.
 - **Deploy**: SVM nếu sau hiệu chỉnh specificity ≥ 0.2; ngược lại lấy model nested-CV AUC cao nhất (thường LR).
 
-## Demo phần cứng
+## Demo phần cứng (Raspberry Pi 3)
 
-1. **Chính — thin-client**: `raspi_client.py` hoặc `/raspi` → Flask `/api/parkinson/predict` (fallback `/screen`).
-2. **Phụ — offline edge**: copy `parkinson_classifier.joblib` + `parkinson_transfer.joblib` lên Pi, chạy `raspberry_pi/parkinson_inference.py`.
+1. **Chính — thin-client** (khuyến nghị trên Pi 3 / 1 GB): `raspi_client.py` hoặc `/raspi` → Flask `/api/parkinson/predict` (fallback `/screen`). Pi chỉ ghi INMP441 rồi POST.
+2. **Phụ — offline edge**: copy `parkinson_classifier.joblib` + `parkinson_transfer.joblib` lên Pi, chạy `raspberry_pi/parkinson_inference.py` (setup: `bash raspberry_pi/setup_pi3.sh`).
+3. **I2S**: `/boot/config.txt` hoặc `/boot/firmware/config.txt` — `dtparam=i2s=on` + `dtoverlay=googlevoicehat-soundcard`.
+4. **Không train / không cài torch trên Pi 3.**
 
 ## Giới hạn
 

@@ -1,7 +1,7 @@
 # Hệ Thống Sinh Trắc Học & Phân Tích Giọng Nói (Đồ án 2.1)
 ## Voice Biometrics & Disease Screening System
 
-Hệ thống phân tích giọng nói toàn diện phát triển trên nền tảng Python/Flask, mở rộng với module chuyên sâu **Sàng lọc Bệnh Parkinson qua Giọng nói (Parkinson's Disease Voice Screening)** sử dụng Machine Learning và triển khai phần cứng nhúng Raspberry Pi 4 + Microphone INMP441.
+Hệ thống phân tích giọng nói toàn diện phát triển trên nền tảng Python/Flask, mở rộng với module chuyên sâu **Sàng lọc Bệnh Parkinson qua Giọng nói (Parkinson's Disease Voice Screening)** sử dụng Machine Learning và triển khai phần cứng nhúng **Raspberry Pi 3** (+ tương thích Pi 4) + Microphone INMP441.
 
 ---
 
@@ -17,7 +17,8 @@ Hệ thống phân tích giọng nói toàn diện phát triển trên nền t�
 ├── Vietnamese Speaker Verification (MFBE 80-band, cosine enrollment/verify)
 ├── Cough Analysis (Phân tích tiếng ho & bệnh lý đường hô hấp)
 ├── Depression Screening (Sàng lọc dấu hiệu trầm cảm qua giọng nói)
-└── Parkinson's Disease Voice Screening (Sàng lọc hỗ trợ chẩn đoán Parkinson)
+├── Parkinson's Disease Voice Screening (Sàng lọc hỗ trợ chẩn đoán Parkinson)
+└── Glucose CGM Alarm Detection (CNN Mel — tiếng báo máy đo đường huyết)
 ```
 
 ---
@@ -73,23 +74,16 @@ Pipeline tốt nhất được lưu tại `models/parkinson_classifier.joblib` (
 
 Số liệu dưới đây sinh ra từ lần chạy `train_parkinson_model()` (random_state = 42, chạy lại cho ra kết quả y hệt), lưu tại `results/parkinson_model_comparison.csv`.
 
-**Nested CV theo bệnh nhân — 32 người, 195 bản ghi (ước lượng chính):**
+**Nested CV theo bệnh nhân — UCI + Sakar nguyên âm, 72 subject / 315 bản ghi (ước lượng chính):**
 
 | Model | Accuracy | F1 | ROC-AUC | Sensitivity | Specificity |
 |---|---|---|---|---|---|
-| **Logistic Regression** ✅ | **64.10%** | **72.66%** | **0.797** | **63.27%** | **66.67%** |
-| SVM (RBF) | 70.77% | 81.79% | 0.595 | 87.07% | 20.83% |
-| Random Forest | 67.69% | 78.50% | 0.714 | 78.23% | 35.42% |
-| Gradient Boosting | 73.85% | 83.50% | 0.601 | 87.76% | 31.25% |
+| Logistic Regression | 62.86% | 68.80% | **0.665** | 62.32% | 63.89% |
+| **SVM (RBF, thr=0.667)** ✅ | 56.51% | 62.47% | 0.540 | **55.07%** | **59.26%** |
+| Random Forest | 62.86% | 70.97% | 0.649 | 69.08% | 50.93% |
+| Gradient Boosting | 65.40% | 76.66% | 0.636 | 86.47% | 25.00% |
 
-**Test giữ riêng — 8 người, 49 bản ghi (2 người khỏe mạnh):**
-
-| Model | Accuracy | Precision | Recall | F1 | ROC-AUC | Sensitivity | Specificity |
-|---|---|---|---|---|---|---|---|
-| **Logistic Regression** ✅ | 71.43% | 100.00% | 62.16% | 76.67% | 0.973 | 62.16% | 100.00% |
-| SVM (RBF) | 75.51% | 75.51% | 100.00% | 86.05% | 0.966 | 100.00% | 0.00% |
-| Random Forest | 75.51% | 87.88% | 78.38% | 82.86% | 0.838 | 78.38% | 66.67% |
-| Gradient Boosting | 63.27% | 85.19% | 62.16% | 71.88% | 0.592 | 62.16% | 66.67% |
+Deploy theo nguyên lý 19: **SVM** sau hiệu chỉnh ngưỡng Youden (Spe ≥ 0.2). Số chi tiết: `results/parkinson_model_comparison.csv`.
 
 Cách đọc:
 - Tập test giữ riêng chỉ có 2 người khỏe mạnh, nên Specificity ở bảng thứ hai chỉ có thể nhận vài giá trị (0%, 66.67%, 100%…) và dao động rất mạnh. Hãy dùng số nested CV làm kết quả chính.
@@ -132,10 +126,13 @@ Chi tiết: [`docs/principle19.md`](docs/principle19.md).
 6. Bundle: `models/parkinson_classifier.joblib` + `models/parkinson_transfer.joblib`.
 
 ### 10. Raspberry Pi Architecture (Phần cứng nhúng)
-- **Demo chính (thin-client)**: `python raspi_client.py` → POST Flask `/api/parkinson/predict` (fallback `/screen`). Simulator web: `/raspi`.
-- **Offline edge**: `raspberry_pi/parkinson_inference.py` — copy cả hai joblib + cùng phiên bản scikit-learn.
-- **Phần cứng**: Pi 4 + INMP441 (SCK→GPIO18, WS→GPIO19, SD→GPIO20, L/R→GND).
-- **I2S**: `dtparam=i2s=on` + `dtoverlay=googlevoicehat-soundcard`.
+- **Mục tiêu**: **Raspberry Pi 3** Model B/B+ (1 GB) — thin-client là chế độ mặc định; Pi 4 vẫn chạy được.
+- **Demo chính (thin-client)**: `python raspi_client.py --server http://<PC>:5000` → POST Flask `/api/parkinson/predict` (fallback `/screen`). Simulator: `/raspi`.
+- **Offline edge** (nặng hơn trên Pi 3): `raspberry_pi/parkinson_inference.py` — copy cả hai joblib + cùng phiên bản scikit-learn.
+- **Cài nhanh trên Pi 3**: `bash raspberry_pi/setup_pi3.sh` (venv + I2S + `requirements-pi3.txt`, **không** cài torch).
+- **Phần cứng**: Pi 3 + INMP441 (SCK→GPIO18, WS→GPIO19, SD→GPIO20, L/R→GND).
+- **I2S**: `/boot/config.txt` (image cũ) hoặc `/boot/firmware/config.txt` — `dtparam=i2s=on` + `dtoverlay=googlevoicehat-soundcard`.
+- **Kiểm tra board**: `python raspberry_pi/parkinson_inference.py --hw-info`.
 
 ### 11. Limitations (Hạn chế của hệ thống)
 1. **Dữ liệu nhỏ** và lệch miền; CORAL không thay audio PD tiếng Việt có nhãn.
@@ -192,10 +189,20 @@ python web_app.py
 ```
 Truy cập giao diện tại: `http://localhost:5000`
 
+Mặc định **train API tắt** (an toàn demo). Bật khi cần:
+```bash
+# Windows PowerShell
+$env:ALLOW_TRAIN="1"; python web_app.py
+# Giới hạn upload (MB), mặc định 25
+$env:MAX_UPLOAD_MB="25"; python web_app.py
+```
+
+Pronunciation dùng gói demo `data/pronunciation_demo/` (3 câu wav+txt). Glucose alarm UI: `#glucose` → `/api/glucose/predict`.
+
 ### 3. Huấn luyện model Parkinson
 ```bash
 python -c "from audio_project.parkinson import train_parkinson_model; train_parkinson_model()"
-# hoặc bấm nút Train trên giao diện / POST /api/parkinson/train
+# hoặc ALLOW_TRAIN=1 rồi POST /api/parkinson/train
 ```
 
 ### 4. Chạy kiểm thử toàn diện
@@ -204,9 +211,17 @@ python -m pytest tests -q   # unit + API + Raspberry Pi tests
 python verify_all.py        # kiểm tra nhanh 10 phase
 ```
 
-### 5. Triển khai trên Raspberry Pi 4
+### 5. Triển khai trên Raspberry Pi 3
 ```bash
-# Trên Raspberry Pi:
-cd raspberry_pi
-python parkinson_inference.py --server --port 5001
+# Trên Pi 3 — cài một lần:
+bash raspberry_pi/setup_pi3.sh
+sudo reboot   # sau khi bật I2S
+
+# Demo khuyến nghị (thin-client → Flask trên PC):
+source .venv-pi3/bin/activate
+python raspi_client.py --server http://192.168.x.x:5000
+
+# Offline edge (copy 2 file .joblib từ PC trước):
+python raspberry_pi/parkinson_inference.py --file sample.wav
+python raspberry_pi/parkinson_inference.py --server --port 5001
 ```

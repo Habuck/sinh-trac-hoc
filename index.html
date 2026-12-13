@@ -415,6 +415,7 @@ canvas{width:100%;display:block;border-radius:var(--rs)}
       <a class="nav-link" href="#speaker-vn">Speaker VN</a>
       <a class="nav-link" href="#y-te">Y tế</a>
       <a class="nav-link" href="#parkinson">Parkinson</a>
+      <a class="nav-link" href="#glucose">Glucose</a>
       <a class="nav-link" href="#sap-toi">Sắp tới</a>
     </div>
     <div style="display:flex;align-items:center;gap:10px">
@@ -552,12 +553,12 @@ canvas{width:100%;display:block;border-radius:var(--rs)}
           <div class="emotion-chip" id="emo_neutral"> Bình thường</div>
         </div>
 
-        <!-- AI Emotion -->
+        <!-- AI Emotion (HuBERT/HF — cần mạng lần đầu tải weights) -->
         <div class="ai-row">
           <span class="ai-row-label">🧠 AI Cảm xúc</span>
           <span id="aiEmotionLabel" class="ai-row-val">Chưa phân tích</span>
           <span id="aiEmotionConf" class="ai-row-conf"></span>
-          <span id="aiEmotionScores" class="ai-row-conf"></span>
+          <span id="aiEmotionScores" class="ai-row-conf" title="Cần HuggingFace lần đầu; offline dùng heuristic mic"></span>
         </div>
 
         <!-- Vocal Range -->
@@ -858,11 +859,52 @@ canvas{width:100%;display:block;border-radius:var(--rs)}
       </div>
 
 
+      <!--  GLUCOSE ALARM  -->
+      <div class="section-divider" id="glucose">
+        <div class="section-line"></div>
+        <div class="section-label done">🩸 Glucose Alarm — CGM</div>
+        <span class="section-count">CNN + Mel</span>
+        <div class="section-line"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <div class="card-title-icon green">🩸</div>
+          Phát hiện tiếng cảnh báo máy đo đường huyết (CGM)
+        </div>
+        <p style="color:var(--mut);font-size:.82rem;margin-bottom:16px">
+          Upload / ghi âm tiếng báo máy CGM → CNN Mel Spectrogram phân loại alarm vs nền.
+          Model sẵn sàng khi <code>/api/glucose/health</code> báo <code>model_ready</code>.
+        </p>
+        <div class="med-row">
+          <button class="btn-record" id="btnGluRec" onclick="toggleGluRec()">🎙 Ghi âm</button>
+          <span id="gluRecStatus" style="font-size:.8rem;color:var(--mut)">Sẵn sàng</span>
+        </div>
+        <div class="upload-area">
+          <span class="upload-icon">🎵</span>
+          <div class="upload-text">Kéo thả file audio hoặc bấm để chọn</div>
+          <div class="upload-hint">.wav · .mp3 · .flac · .ogg · .m4a · .webm — tối đa ~25 MB</div>
+          <input id="gluFile" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a,.webm">
+        </div>
+        <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <button class="btn-primary" onclick="analyzeGlucose()" id="btnGluAnalyze">🔬 Phân tích alarm</button>
+          <label style="font-size:.78rem;color:var(--mut)">Ngưỡng
+            <input id="gluThr" type="number" min="0.1" max="0.99" step="0.05" value="0.9" style="width:64px;margin-left:6px">
+          </label>
+        </div>
+        <div class="med-result" id="gluResult" style="display:none">
+          <div class="med-level" id="gluLabel"></div>
+          <div class="med-score" id="gluProb" style="font-size:1.3rem;margin:8px 0"></div>
+          <div style="font-size:.78rem;color:var(--mut);text-align:center" id="gluMeta"></div>
+        </div>
+      </div>
+
+
       <!--  SẮP TỚI  -->
       <div class="section-divider" id="sap-toi">
         <div class="section-line"></div>
         <div class="section-label planned">🔮 Sắp triển khai — Ý tưởng</div>
-        <span class="section-count">4 tính năng dự kiến</span>
+        <span class="section-count">3 tính năng dự kiến</span>
         <div class="section-line"></div>
       </div>
 
@@ -878,12 +920,6 @@ canvas{width:100%;display:block;border-radius:var(--rs)}
           <div class="pc-title">Phân Tích Âm Tim</div>
           <div class="pc-desc">Phát hiện tiếng thổi tim, nhịp bất thường, van tim hở từ audio ống nghe đặt lên ngực.</div>
           <div class="pc-tags"><span class="pc-tag dataset">PhysioNet/CinC 2016 — 3,000 recordings</span><span class="pc-tag model">CNN + MFCC</span></div>
-        </div>
-        <div class="planned-card">
-          <div class="pc-icon">🗣</div>
-          <div class="pc-title">Phát Hiện Parkinson</div>
-          <div class="pc-desc">Phân tích run giọng, jitter, shimmer bất thường. Phát hiện sớm dấu hiệu Parkinson từ giọng nói hàng ngày.</div>
-          <div class="pc-tags"><span class="pc-tag dataset">UCI Parkinson's Dataset</span><span class="pc-tag model">KNN / Random Forest</span></div>
         </div>
         <div class="planned-card">
           <div class="pc-icon">👶</div>
@@ -1124,7 +1160,10 @@ function startAiEmotion(){
           $('aiEmotionScores').textContent=sc;
           capNhatCamXuc(r.emotion==='angry'?'angry':r.emotion==='happy'?'happy':r.emotion==='sad'?'sad':'neutral');
           ghiLog('🧠','AI cảm xúc: '+r.emotion_vi+' ('+Math.round(r.confidence*100)+'%)','');
-        }catch(e){}
+        }catch(e){
+          $('aiEmotionLabel').textContent='Offline / lỗi HF';
+          $('aiEmotionScores').textContent='Dùng heuristic mic (không cần model)';
+        }
       };
       aiEmoRecorder.start();setTimeout(()=>{if(aiEmoRecorder?.state==='recording')aiEmoRecorder.stop()},3000);
     }catch(e){}
@@ -1359,6 +1398,45 @@ async function analyzeCough(){
     ghiLog('🤧','Ho: '+r.prediction_vi+' ('+Math.round(r.confidence*100)+'%)','');
   }catch(e){$('coughRecStatus').textContent=' '+e.message}
   finally{$('btnCoughAnalyze').disabled=false}
+}
+
+/* ── Glucose CGM alarm ── */
+let gluRec=null,gluBlob=null,gluRecording=false;
+async function toggleGluRec(){
+  if(gluRecording){gluRec.stop();return}
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:selectedMicId?{deviceId:{exact:selectedMicId}}:true});
+    const chunks=[];gluRec=new MediaRecorder(s,{mimeType:'audio/webm'});
+    gluRec.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data)};
+    gluRec.onstop=()=>{gluBlob=new Blob(chunks,{type:'audio/webm'});gluRecording=false;
+      s.getTracks().forEach(t=>t.stop());
+      $('btnGluRec').textContent='🎙 Ghi âm';$('btnGluRec').classList.remove('recording');
+      $('gluRecStatus').textContent='Đã ghi xong ('+Math.round(gluBlob.size/1024)+'KB)'};
+    gluRec.start();gluRecording=true;
+    $('btnGluRec').textContent='■ Dừng ghi';$('btnGluRec').classList.add('recording');
+    $('gluRecStatus').textContent='Đang ghi… phát tiếng alarm CGM';
+    setTimeout(()=>{if(gluRec?.state==='recording')gluRec.stop()},5000);
+  }catch(e){$('gluRecStatus').textContent='Lỗi mic: '+e.message}
+}
+async function analyzeGlucose(){
+  const file=$('gluFile').files[0]||gluBlob;
+  if(!file){$('gluRecStatus').textContent='Chưa có audio — ghi âm hoặc upload file';return}
+  $('btnGluAnalyze').disabled=true;$('gluRecStatus').textContent='Đang phân tích...';
+  const fd=new FormData();
+  fd.append('file',file instanceof Blob&&!(file instanceof File)?new File([file],'glu.webm',{type:'audio/webm'}):file);
+  const thr=parseFloat($('gluThr').value);if(!isNaN(thr))fd.append('threshold',String(thr));
+  try{
+    const r=await(await fetch('/api/glucose/predict',{method:'POST',body:fd})).json();
+    if(!r.ok)throw new Error(r.error);
+    $('gluResult').style.display='block';
+    $('gluLabel').textContent=r.is_alarm?'⚠ CGM ALARM':'Không phải alarm';
+    $('gluLabel').style.color=r.is_alarm?'var(--red)':'var(--grn)';
+    $('gluProb').textContent=(Math.round((r.probability||0)*1000)/10)+'% · conf '+(r.confidence||0)+'%';
+    $('gluMeta').textContent='label='+r.label+' · thr='+r.threshold_used+' · RMS='+(r.rms_energy??'—');
+    $('gluRecStatus').textContent='Hoàn tất!';
+    ghiLog('🩸','Glucose: '+r.label+' ('+Math.round((r.probability||0)*100)+'%)','');
+  }catch(e){$('gluRecStatus').textContent=' '+e.message}
+  finally{$('btnGluAnalyze').disabled=false}
 }
 
 /* ── Depression ── */

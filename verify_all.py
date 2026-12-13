@@ -34,11 +34,19 @@ try:
     bundle = joblib.load('models/parkinson_classifier.joblib')
     name = bundle['model_name']
     auc = bundle['metrics']['roc_auc']
-    assert bundle['feature_names'] == UCI_MODEL_COLS, 'model cũ — hãy train lại (POST /api/parkinson/train)'
+    # Principle-19: Fo/Fhi/Flo → pitch_range; bundle.feature_names là tập sau drop.
+    feats = list(bundle.get('feature_names') or [])
+    assert feats, 'bundle thiếu feature_names'
+    assert 'pitch_range' in feats, 'model cũ thiếu pitch_range — train lại'
+    for drop in ('MDVP:Fo(Hz)', 'MDVP:Fhi(Hz)', 'MDVP:Flo(Hz)'):
+        assert drop not in feats, f'model cũ còn {drop} — train lại'
+    assert set(feats) <= set(UCI_MODEL_COLS) | {'pitch_range'}, 'feature ngoài schema P19'
     split = bundle['split']
+    thr = bundle.get('decision_threshold', 0.5)
     print(f'Phase 6 (Inference): OK - model={name}, test AUC={auc:.4f}, '
           f'nested-CV AUC={bundle["metrics"]["nested_cv"]["roc_auc"]:.4f}, '
-          f'subjects train/test={split["train_subjects"]}/{split["test_subjects"]}')
+          f'subjects train/test={split["train_subjects"]}/{split["test_subjects"]}, '
+          f'thr={thr}, n_feat={len(feats)}')
 except Exception as e:
     print(f'Phase 6 FAILED: {e}')
 

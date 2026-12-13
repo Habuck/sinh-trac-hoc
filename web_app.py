@@ -1,5 +1,5 @@
 """Flask Backend — Easy Kit Audio Detection."""
-import sys, subprocess, os, shutil, tempfile, logging
+import sys, subprocess, os, tempfile, logging
 from pathlib import Path
 
 try:
@@ -16,29 +16,9 @@ from flask import Flask, jsonify, request, send_from_directory
 
 # ── Config ──────────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent
-
-# --- AUTO CLEANUP LEGACY FILES ---
-_rm_files = [
-    "BAO_CAO_NCKH-integrated.html", "BAO_CAO_NCKH.html", "index-backend-connected.html",
-    "index-venv311.html", "main.html", "test-simple.html", "skilo tree.md",
-    "short term dapper mosquito-html.rar", "simple_backend.py", "main.py", "train_emotion.py",
-]
-_rm_dirs = ["short term dapper mosquito-html", "venv311"]
-for _f in _rm_files:
-    try:
-        os.remove(BASE_DIR / _f)
-    except OSError:
-        pass
-for _d in _rm_dirs:
-    try:
-        shutil.rmtree(BASE_DIR / _d)
-    except OSError:
-        pass
-if (BASE_DIR / "new.html").exists() and not (BASE_DIR / "index.html").exists():
-    try:
-        (BASE_DIR / "new.html").rename(BASE_DIR / "index.html")
-    except OSError:
-        pass
+# Train endpoints chỉ mở khi ALLOW_TRAIN=1 (tránh train nặng trên demo public).
+ALLOW_TRAIN = os.environ.get("ALLOW_TRAIN", "0").strip().lower() in {"1", "true", "yes", "on"}
+MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "25"))
 
 from audio_project.gender import (GENDER_FEATURE_COLUMNS, load_gender_model, predict_gender,
                                    predict_gender_from_file, train_gender_model)
@@ -72,6 +52,7 @@ from audio_project.speaker_verify import (
 )
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 
 
 @app.after_request
@@ -82,11 +63,28 @@ def add_cors(resp):
     return resp
 
 
+@app.errorhandler(413)
+def too_large(_err):
+    return jsonify({
+        "ok": False,
+        "error": f"File quá lớn. Giới hạn upload: {MAX_UPLOAD_MB} MB.",
+    }), 413
+
+
 def _safe_load(loader):
     try:
         return loader()
     except Exception:
         return None
+
+
+def _require_train_enabled():
+    if ALLOW_TRAIN:
+        return None
+    return jsonify({
+        "ok": False,
+        "error": "Train API tắt. Chạy server với ALLOW_TRAIN=1 để bật.",
+    }), 403
 
 
 def _save_temp(file):
@@ -127,13 +125,19 @@ def health():
         "gender_model_ready": _safe_load(load_gender_model) is not None,
         "cough_model_ready": COUGH_MODEL_PATH.exists(),
         "parkinson_model_ready": parkinson_model_trained(),
+        "glucose_model_ready": GLUCOSE_MODEL_PATH.exists(),
         "speaker_verify_ready": True,
         "speakers_enrolled": len(sv_list_speakers()),
+        "allow_train": ALLOW_TRAIN,
+        "max_upload_mb": MAX_UPLOAD_MB,
     })
 
 
 @app.route("/api/train", methods=["POST"])
 def train():
+    blocked = _require_train_enabled()
+    if blocked:
+        return blocked
     try:
         count = prepare_processed_audio()
         r = run_training_pipeline()
@@ -162,6 +166,9 @@ def predict():
 
 @app.route("/api/gender/train", methods=["POST"])
 def gender_train():
+    blocked = _require_train_enabled()
+    if blocked:
+        return blocked
     try:
         r = train_gender_model()
         return jsonify({"ok": True, "model_path": str(r.model_path),
@@ -271,6 +278,9 @@ def cough_predict():
 
 @app.route("/api/cough/train", methods=["POST"])
 def cough_train():
+    blocked = _require_train_enabled()
+    if blocked:
+        return blocked
     try:
         r = train_cough_model()
         return jsonify({"ok": True, "model_path": str(r.model_path),
@@ -372,6 +382,9 @@ def parkinson_train():
         model_path   : str
         comparison   : list — metrics của tất cả model
     """
+    blocked = _require_train_enabled()
+    if blocked:
+        return blocked
     try:
         result = train_parkinson_model(verbose=False)
         info = parkinson_model_info_data()

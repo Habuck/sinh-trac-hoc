@@ -20,15 +20,22 @@ _VN_CFG = AcousticCfg(sr=SAMPLE_RATE, n_mels=80, win_ms=25.0, hop_ms=10.0)
 
 def _find_dataset_dir() -> Path:
     root = Path(__file__).resolve().parents[1]
-    for c in [root / "760-Hours-Vietnamese-Speech-Data-by-Mobile-Phone-main"
-                   / "760-Hours-Vietnamese-Speech-Data-by-Mobile-Phone-main",
-              root / "760-Hours-Vietnamese-Speech-Data-by-Mobile-Phone-main"]:
-        if c.exists() and any(c.glob("*.wav")):
+    # Ưu tiên gói demo nhỏ trong repo (không phụ thuộc dataset 760h).
+    candidates = [
+        root / "data" / "pronunciation_demo",
+        root / "760-Hours-Vietnamese-Speech-Data-by-Mobile-Phone-main"
+             / "760-Hours-Vietnamese-Speech-Data-by-Mobile-Phone-main",
+        root / "760-Hours-Vietnamese-Speech-Data-by-Mobile-Phone-main",
+    ]
+    for c in candidates:
+        if c.exists() and any(c.glob("*.wav")) and any(c.glob("*.txt")):
             return c
-    for d in root.rglob("*.wav"):
+    for d in (root / "data").rglob("*.wav"):
         if any(d.parent.glob("*.txt")):
             return d.parent
-    raise FileNotFoundError("Không tìm thấy thư mục dataset Vietnamese Speech.")
+    raise FileNotFoundError(
+        "Không tìm thấy dataset phát âm. Đặt wav+txt vào data/pronunciation_demo/."
+    )
 
 
 def get_dataset_dir() -> Path:

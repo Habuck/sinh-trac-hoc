@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
 raspberry_pi/parkinson_inference.py
-Parkinson's Disease Voice Screening — Raspberry Pi 4 + INMP441 Deployment (spec §18)
+Parkinson's Disease Voice Screening — Raspberry Pi 3 (+ Pi 4) + INMP441
 
-Phần cứng:
-  - Microphone: INMP441 (I2S MEMS, 24-bit, 16-44.1 kHz)
-  - Processor : Raspberry Pi 4 Model B (4GB RAM)
+Phần cứng mục tiêu:
+  - Microphone: INMP441 (I2S MEMS, 24-bit → thu 16 kHz mono)
+  - Processor : Raspberry Pi 3 Model B/B+ (1 GB) — ưu tiên; Pi 4 tương thích
   - GPIO      : BCM18 (SCK/BCLK), BCM19 (WS/LRCLK), BCM20 (SD/DIN), L/R → GND
 
 Pipeline (chỉ inference, KHÔNG train trên Pi) — nguyên lý 19:
     INMP441 → I2S → sounddevice → preprocess
-      → MFCC + jitter/shimmer → transfer kit (VN→EN) → SVM joblib → result
+      → Praat jitter/shimmer + transfer CORAL → SVM joblib → result
 
 Cách dùng:
     python parkinson_inference.py                     # ghi âm 5 giây rồi predict
@@ -18,12 +18,13 @@ Cách dùng:
     python parkinson_inference.py --list-devices      # liệt kê thiết bị thu âm (tìm INMP441)
     python parkinson_inference.py --device 2          # ghi âm từ thiết bị số 2
     python parkinson_inference.py --server            # HTTP inference server :5001
+    python parkinson_inference.py --hw-info           # model board + gợi ý I2S
 
-Cài đặt trên Raspberry Pi OS (64-bit):
-    sudo apt-get install -y libportaudio2 libsndfile1
-    pip3 install numpy pandas librosa soundfile sounddevice joblib scikit-learn praat-parselmouth
+Cài đặt Pi 3 (khuyến nghị):
+    bash raspberry_pi/setup_pi3.sh
+    # hoặc: pip3 install -r raspberry_pi/requirements-pi3.txt
 
-Bật I2S cho INMP441 — thêm vào /boot/firmware/config.txt rồi reboot:
+Bật I2S — thêm vào /boot/config.txt (Pi 3 cũ) hoặc /boot/firmware/config.txt rồi reboot:
     dtparam=i2s=on
     dtoverlay=googlevoicehat-soundcard
 
@@ -32,7 +33,8 @@ Offline edge checklist:
   2. Copy models/parkinson_classifier.joblib
   3. Copy models/parkinson_transfer.joblib
   4. Cùng phiên bản scikit-learn với PC
-Demo thin-client (ưu tiên): python raspi_client.py → Flask /api/parkinson/predict
+Demo thin-client (ưu tiên trên Pi 3 vì 1GB RAM):
+    python raspi_client.py --server http://<PC>:5000
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ from audio_project.parkinson import (  # noqa: E402
     load_parkinson_bundle,
     predict_parkinson,
 )
+from raspberry_pi.hw import hardware_info  # noqa: E402
 
 REC_DURATION = 5   # giây
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -128,9 +131,13 @@ def predict_from_audio(audio_path: Path, bundle: Dict) -> Dict:
     t0 = time.perf_counter()
     result = predict_parkinson(audio_path, bundle=bundle)
     result["inference_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    hw = hardware_info()
     result["hardware"] = {
-        "device": "INMP441 (I2S MEMS)",
-        "processor": "Raspberry Pi 4",
+        "device": hw["mic"],
+        "processor": hw["model"],
+        "family": hw["family"],
+        "recommended_mode": hw["recommended_mode"],
+        "pins": hw["pins"],
         "sample_rate": f"{SR} Hz",
     }
     return result
@@ -197,8 +204,12 @@ def run_server(host: str = "0.0.0.0", port: int = 5001) -> None:
 
         def do_GET(self):
             if self.path == "/health":
-                self._send(200, {"ok": True, "model": bundle["model_name"],
-                                 "hardware": "INMP441 + Raspberry Pi 4"})
+                hw = hardware_info()
+                self._send(200, {
+                    "ok": True,
+                    "model": bundle["model_name"],
+                    "hardware": hw,
+                })
             else:
                 self._send(404, {"ok": False, "error": "not found"})
 
@@ -247,7 +258,7 @@ def run_server(host: str = "0.0.0.0", port: int = 5001) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Parkinson Voice Screening — INMP441 + Raspberry Pi 4",
+        description="Parkinson Voice Screening — INMP441 + Raspberry Pi 3/4",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--file", "-f", type=str, help="Đường dẫn file audio")
@@ -256,6 +267,8 @@ def main() -> None:
     parser.add_argument("--device", type=str, default=None,
                         help="ID hoặc tên thiết bị thu âm (xem --list-devices)")
     parser.add_argument("--list-devices", action="store_true", help="Liệt kê thiết bị thu âm")
+    parser.add_argument("--hw-info", action="store_true",
+                        help="In model board + gợi ý chế độ / I2S")
     parser.add_argument("--server", "-s", action="store_true", help="Chạy HTTP inference server")
     parser.add_argument("--host", type=str, default="0.0.0.0")
     parser.add_argument("--port", type=int, default=5001)
@@ -265,9 +278,16 @@ def main() -> None:
     if args.list_devices:
         list_input_devices()
         return
+    if args.hw_info:
+        print(json.dumps(hardware_info(), indent=2, ensure_ascii=False))
+        return
     if args.server:
         run_server(args.host, args.port)
         return
+
+    hw = hardware_info()
+    if hw["family"] == "pi3" and not args.json:
+        print("ℹ️  Raspberry Pi 3: ưu tiên thin-client (raspi_client.py) nếu offline chậm/OOM.")
 
     try:
         bundle = load_model()
@@ -275,8 +295,10 @@ def main() -> None:
         print(f"ERROR: {e}")
         sys.exit(1)
     if not args.json:
-        auc = bundle.get("metrics", {}).get("nested_cv", {}).get("roc_auc")
-        print(f"Model: {bundle['model_name']}" + (f" (nested-CV AUC={auc:.3f})" if auc is not None else ""))
+        nested = (bundle.get("metrics") or {}).get("nested_cv") or bundle.get("nested_cv") or {}
+        auc = nested.get("roc_auc")
+        print(f"Board : {hw['model']} ({hw['family']})")
+        print(f"Model : {bundle['model_name']}" + (f" (nested-CV AUC={auc:.3f})" if auc is not None else ""))
 
     recorded = None
     if args.file:

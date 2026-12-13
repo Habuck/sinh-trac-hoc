@@ -33,20 +33,30 @@ CHUNK_SIZE = 1024
 
 def print_header():
     """Print startup banner (simulating Pi boot)."""
-    banner = r"""
+    board = "Raspberry Pi 3"
+    try:
+        from raspberry_pi.hw import hardware_info
+        hw = hardware_info()
+        board = hw.get("model") or board
+        if hw.get("family") == "pc":
+            board = "Raspberry Pi 3 (PC simulator)"
+    except Exception:
+        board = "Raspberry Pi 3 (PC simulator)"
+
+    print(r"""
 ╔══════════════════════════════════════════════════════════════╗
-║   🍓 Raspberry Pi 4 — Parkinson Voice Screener             ║
+║   Raspberry Pi 3 — Parkinson Voice Screener                ║
 ║   Microphone: INMP441 (I2S MEMS)                           ║
 ║   Demo: thin-client → Flask /api/parkinson/predict         ║
 ║   Version: 2.1  |  16kHz  |  Principle 19                   ║
 ╚══════════════════════════════════════════════════════════════╝
-"""
-    print(banner)
+""")
     boot_msgs = [
-        "[BOOT] Raspberry Pi 4 thin-client (or PC simulator)...",
+        f"[BOOT] {board} — thin-client mode...",
         "[I2S]  INMP441: GPIO18(BCLK) GPIO19(LRCLK) GPIO20(DIN)",
         "[I2S]  Sample rate: 16000 Hz mono",
         "[NET]  Prefer POST /api/parkinson/predict → fallback /screen",
+        "[TIP]  Pi 3 (1GB): giữ Flask trên PC; Pi chỉ ghi âm + POST",
     ]
     for msg in boot_msgs:
         time.sleep(0.15)
@@ -168,9 +178,31 @@ def _multipart_post(url: str, audio_path: Path, extra_fields: dict | None = None
         return json.loads(resp.read().decode())
 
 
+def check_server_health(server_url: str) -> dict:
+    """GET /api/health — báo model_ready trước khi POST audio."""
+    import urllib.request
+    import urllib.error
+    url = f"{server_url.rstrip('/')}/api/health"
+    try:
+        with urllib.request.urlopen(url, timeout=8) as resp:
+            data = json.loads(resp.read().decode())
+        pk = data.get("parkinson_model_ready")
+        print(f"[NET]  health ok · parkinson_model_ready={pk} · "
+              f"glucose={data.get('glucose_model_ready')} · "
+              f"max_upload_mb={data.get('max_upload_mb')}")
+        return data
+    except Exception as e:
+        print(f"[NET]  health check failed: {e}")
+        return {"ok": False, "error": str(e)}
+
+
 def send_to_server(audio_path: Path, server_url: str, use_transfer: bool = True) -> dict:
     """Ưu tiên /predict; fallback /screen nếu model chưa train."""
     import urllib.error
+
+    health = check_server_health(server_url)
+    if health.get("ok") is False and "error" in health:
+        return {"ok": False, "error": f"Server unreachable: {health['error']}"}
 
     flag = "true" if use_transfer else "false"
     predict_url = f"{server_url}/api/parkinson/predict?use_transfer={flag}"
